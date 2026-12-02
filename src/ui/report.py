@@ -5,11 +5,46 @@ from uuid import UUID
 import streamlit as st
 
 from src.database.repository import VendorRepository
-from src.ui.styles import render_decision_banner
+from src.ui.styles import navigate_to, render_decision_banner
 from src.utils.logger import mask_gstin, mask_pan
 
 _DOC_CHECKS = {"DOC_TYPE_MATCH", "MANDATORY_EVIDENCE"}
 _SCREENING_CHECKS = {"BLOCKLIST_SCREEN", "DUPLICATE_SCREEN"}
+_COMPARISON_FIELDS: list[tuple[str, str]] = [
+    ("LEGAL_NAME_MATCH", "Legal Name"),
+    ("PAN_DOC_MATCH", "PAN"),
+    ("GST_DOC_MATCH", "GSTIN"),
+    ("BANK_HOLDER_MATCH", "Bank Account Holder"),
+    ("ACCOUNT_DOC_MATCH", "Account Number (Last 4)"),
+    ("IFSC_DOC_MATCH", "IFSC Code"),
+]
+
+
+def _render_comparison_table(checks: list[dict]) -> None:
+    st.subheader("Submitted vs. AI-Extracted Comparison")
+    by_code = {c["check_code"]: c for c in checks}
+    rows = []
+    for code, label in _COMPARISON_FIELDS:
+        item = by_code.get(code)
+        if not item:
+            continue
+        rows.append(
+            {
+                "Field": label,
+                "Submitted (Masked)": item.get("submitted_value_masked") or "—",
+                "AI Extracted (Masked)": item.get("extracted_value_masked") or "—",
+                "Similarity Score": (
+                    f"{item['similarity_score']:.1f}%"
+                    if item.get("similarity_score") is not None
+                    else "Exact / N/A"
+                ),
+                "Match Status": item["status"],
+            }
+        )
+    if rows:
+        st.dataframe(rows, use_container_width=True, hide_index=True)
+    else:
+        st.caption("No cross-document field comparisons were recorded for this run.")
 
 
 def _render_check_group(title: str, items: list[dict]) -> None:
@@ -45,6 +80,24 @@ def _render_check_group(title: str, items: list[dict]) -> None:
 def render_report_page(repo: VendorRepository) -> None:
     """Render detailed verification report and audit timeline from PostgreSQL."""
     st.title("Verification Report & Audit Trail")
+
+    nav1, nav2, _ = st.columns([1.4, 1.4, 3])
+    with nav1:
+        st.button(
+            "← Back to Dashboard & History",
+            key="report_top_back_dash",
+            on_click=navigate_to,
+            args=("Dashboard & History",),
+            use_container_width=True,
+        )
+    with nav2:
+        st.button(
+            "View Vendor Inbox →",
+            key="report_top_inbox",
+            on_click=navigate_to,
+            args=("Vendor Inbox",),
+            use_container_width=True,
+        )
 
     runs = repo.list_runs(limit=50)
     if not runs:
@@ -106,6 +159,9 @@ def render_report_page(repo: VendorRepository) -> None:
                     st.write(f"- {action}")
 
     st.divider()
+    _render_comparison_table(checks)
+
+    st.divider()
     st.subheader("Verification & Screening Breakdown")
 
     doc_checks = [c for c in checks if c["check_code"] in _DOC_CHECKS]
@@ -145,3 +201,21 @@ def render_report_page(repo: VendorRepository) -> None:
             for e in events
         ]
         st.dataframe(event_rows, use_container_width=True, hide_index=True)
+
+    b1, b2, _ = st.columns([1.4, 1.4, 3])
+    with b1:
+        st.button(
+            "← Back to Dashboard & History",
+            key="report_bot_back_dash",
+            on_click=navigate_to,
+            args=("Dashboard & History",),
+            use_container_width=True,
+        )
+    with b2:
+        st.button(
+            "View Vendor Inbox →",
+            key="report_bot_inbox",
+            on_click=navigate_to,
+            args=("Vendor Inbox",),
+            use_container_width=True,
+        )

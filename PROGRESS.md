@@ -55,9 +55,8 @@
   - Cloud deployment (Streamlit Community Cloud + managed Postgres) remains optional P1.
 - [x] **Phase 8 — Submission polish & documentation**
   - Completed `README.md` with architecture, local/cloud setup, workflow, decision rules, truthful verification boundaries, limitations, and 5-minute demo script.
-  - Ran final `ruff check` (0 errors) and `pytest` (**39 passed, 0 skipped** including live OpenRouter smoke test with `google/gemini-2.5-flash-lite`).
-  - Verified all 6 demo scenarios end-to-end against live OpenRouter + PyMuPDF + PostgreSQL; fixed `session_state` widget key binding and added safe **Reset Demo Data** buttons in the UI.
-  - Upgraded Streamlit UI to an enterprise fintech/compliance theme (`.streamlit/config.toml`, `src/ui/styles.py`, `src/ui/inbox.py`, 4-section submission form, grouped Verification Report with verbatim PDF evidence, KPI Dashboard with search/filters, and structured Inbox cards).
+  - Fixed cross-page Streamlit navigation via canonical `st.session_state["nav_page"]` callbacks (`navigate_to`), fixed sidebar top padding clipping, added `Submitted vs. AI-Extracted` comparison table in `Verification Report`, added duplicate-vendor hint in `New Submission`, and added single-run deletion in `Dashboard & History`.
+  - Ran final `ruff check` (0 errors) and `pytest -v` (**40 passed, 0 skipped** including `AppTest` navigation regression test and live OpenRouter smoke test).
   - Manual user actions remaining: record the mandatory 5-minute demo video and verify the live Streamlit Community Cloud URL.
 
 ---
@@ -80,7 +79,7 @@
 | `pytest tests/test_verification.py` | **4 passed** | Name similarity boundaries, wrong doc slot, bank holder mismatch, masking |
 | `pytest tests/test_decision.py` | **5 passed** | Precedence (`REJECTED > PENDING > APPROVED`), failsafe, screening |
 | `pytest tests/test_extraction.py` | **7 passed** | PyMuPDF, evidence check, retry/timeout fallback, and live OpenRouter (`google/gemini-2.5-flash-lite`) passed |
-| `pytest tests/test_ui_smoke.py` | **1 passed** | Streamlit `AppTest` across all 4 pages against PostgreSQL |
+| `pytest tests/test_ui_smoke.py` | **2 passed** | All 4 pages render + `Open Verification Report ->` navigation regression test |
 | `pytest tests/test_database.py` | **2 passed** | Schema health, blocklist query, run/event/check/decision/vendor queries |
 | `pytest tests/test_workflow.py` | **9 passed** | All 5 required scenarios + missing docs, LLM failure, duplicate/shared account, unreadable PDF |
 | Live UI E2E (Happy Path + Edge Cases) | Not run | Pending Phase 7 |

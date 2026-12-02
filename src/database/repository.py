@@ -472,3 +472,16 @@ class VendorRepository:
         with self._pool.connection() as conn, conn.cursor() as cur:
             cur.execute(sql)
             conn.commit()
+
+    def delete_run_submission(self, run_id: UUID) -> bool:
+        """Delete a single run's submission (cascades to run, checks, decision, notifications) and any linked vendor."""
+        with self._pool.connection() as conn, conn.cursor() as cur:
+            cur.execute("SELECT submission_id FROM workflow_runs WHERE id = %s;", (run_id,))
+            row = cur.fetchone()
+            if not row:
+                return False
+            submission_id = row["submission_id"]
+            cur.execute("DELETE FROM vendors WHERE source_submission_id = %s;", (submission_id,))
+            cur.execute("DELETE FROM submissions WHERE id = %s;", (submission_id,))
+            conn.commit()
+            return True

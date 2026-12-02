@@ -1,8 +1,11 @@
 """Dashboard and persistent run history page."""
 
+from uuid import UUID
+
 import streamlit as st
 
 from src.database.repository import VendorRepository
+from src.ui.styles import navigate_to
 from src.utils.logger import mask_gstin, mask_pan
 
 
@@ -21,6 +24,7 @@ def render_dashboard_page(repo: VendorRepository) -> None:
         ):
             repo.clear_demo_history()
             st.session_state.pop("selected_run_id", None)
+            st.session_state.pop("last_run_summary", None)
             st.rerun()
 
     runs = repo.list_runs(limit=100)
@@ -82,10 +86,10 @@ def render_dashboard_page(repo: VendorRepository) -> None:
     st.dataframe(rows, use_container_width=True, hide_index=True)
 
     if filtered:
-        c_sel, c_btn = st.columns([3, 1])
+        c_sel, c_open, c_del = st.columns([2.6, 1.2, 1.2])
         with c_sel:
             selected_for_view = st.selectbox(
-                "Inspect Run in Verification Report",
+                "Select Run",
                 options=[str(r["id"]) for r in filtered],
                 format_func=lambda rid: next(
                     (
@@ -96,10 +100,30 @@ def render_dashboard_page(repo: VendorRepository) -> None:
                     rid,
                 ),
             )
-        with c_btn:
+        with c_open:
             st.write("")
             st.write("")
-            if st.button("Open Report →", type="primary", use_container_width=True):
-                st.session_state["selected_run_id"] = selected_for_view
-                st.session_state["nav_page"] = "Verification Report"
+            st.button(
+                "Open Report →",
+                key="dash_open_report",
+                type="primary",
+                use_container_width=True,
+                on_click=navigate_to,
+                args=("Verification Report", selected_for_view),
+            )
+        with c_del:
+            st.write("")
+            st.write("")
+            if st.button(
+                "Delete Selected Run",
+                key="dash_delete_run",
+                use_container_width=True,
+                help="Deletes this submission, run, and any registered vendor created by it.",
+            ):
+                repo.delete_run_submission(UUID(selected_for_view))
+                if st.session_state.get("selected_run_id") == selected_for_view:
+                    st.session_state.pop("selected_run_id", None)
+                last_summary = st.session_state.get("last_run_summary")
+                if isinstance(last_summary, dict) and last_summary.get("run_id") == selected_for_view:
+                    st.session_state.pop("last_run_summary", None)
                 st.rerun()

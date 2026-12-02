@@ -26,9 +26,12 @@ def inject_global_css() -> None:
         """
         <style>
         .block-container {
-            padding-top: 2rem;
+            padding-top: 2.25rem;
             padding-bottom: 2.5rem;
             max-width: 1200px;
+        }
+        section[data-testid="stSidebar"] > div:first-child {
+            padding-top: 2.25rem;
         }
         div[data-testid="stMetric"] {
             background-color: #FFFFFF;
@@ -88,6 +91,13 @@ def inject_global_css() -> None:
         """,
         unsafe_allow_html=True,
     )
+
+
+def navigate_to(page: str, run_id: str | None = None) -> None:
+    """Callback to switch Streamlit page and optionally select a run."""
+    st.session_state["nav_page"] = page
+    if run_id is not None:
+        st.session_state["selected_run_id"] = run_id
 
 
 def status_badge(status: str) -> str:

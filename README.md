@@ -8,7 +8,7 @@ VendorGuard AI is an automated, auditable vendor onboarding system built for the
 
 The application enforces strict 4-layer separation:
 
-1. **UI (`app.py`, `src/ui/`):** Streamlit multipage interface (`New Submission`, `Verification Report`, `Dashboard & History`, `Vendor Inbox`) with a cohesive enterprise fintech theme (`.streamlit/config.toml`, `src/ui/styles.py`, `src/ui/inbox.py`). Collects inputs, streams real LangGraph node updates, and renders persisted PostgreSQL state. Zero business or decision logic.
+1. **UI (`app.py`, `src/ui/`):** Streamlit multipage interface (`New Submission`, `Verification Report`, `Dashboard & History`, `Vendor Inbox`) with an enterprise fintech theme (`.streamlit/config.toml`, `src/ui/styles.py`, `src/ui/inbox.py`), callback-driven cross-page report navigation, Submitted vs. AI-Extracted comparison table, verbatim PDF evidence viewer, and single-run/demo-data reset controls. Zero business or decision logic.
 2. **Orchestration (`src/workflow/`):** Single `LangGraph` `StateGraph` (`graph.py`) and thin node factories (`nodes.py`) that delegate to domain services and persist `run_events`.
 3. **Domain Services (`src/services/`):**
    - `validation.py`: Aggregate (non-fail-fast) form, format, GSTIN–PAN link, and PDF file validation + normalization.

@@ -15,7 +15,7 @@ from src.models.schemas import DocumentType, UploadedDocument, VendorSubmissionI
 from src.models.state import VendorOnboardingState
 from src.services.extraction import create_openrouter_client
 from src.settings import PolicyConfig, Settings
-from src.ui.styles import render_decision_banner
+from src.ui.styles import navigate_to, render_decision_banner
 from src.workflow.graph import build_workflow
 from src.workflow.nodes import WorkflowDependencies
 
@@ -120,6 +120,7 @@ def render_submit_page(
             if st.button("Reset Demo Data", use_container_width=True):
                 repo.clear_demo_history()
                 st.session_state.pop("selected_run_id", None)
+                st.session_state.pop("last_run_summary", None)
                 st.success("Demo history cleared.")
 
     active_key = st.session_state.get("demo_scenario")
@@ -232,91 +233,112 @@ def render_submit_page(
             use_container_width=True,
         )
 
-    if not submitted:
-        return
+    if submitted:
+        try:
+            submission_input = VendorSubmissionInput(
+                country="IN",
+                legal_name=legal_name,
+                contact_name=contact_name,
+                contact_email=contact_email,
+                contact_phone=contact_phone,
+                gstin=gstin,
+                pan=pan,
+                bank_account_holder_name=bank_holder,
+                bank_account_number=bank_acct,
+                ifsc=ifsc,
+            )
+        except ValidationError as exc:
+            st.error(f"Invalid form input: {exc}")
+            return
 
-    try:
-        submission_input = VendorSubmissionInput(
-            country="IN",
-            legal_name=legal_name,
-            contact_name=contact_name,
-            contact_email=contact_email,
-            contact_phone=contact_phone,
-            gstin=gstin,
-            pan=pan,
-            bank_account_holder_name=bank_holder,
-            bank_account_number=bank_acct,
-            ifsc=ifsc,
+        docs: list[UploadedDocument] = []
+        for doc_type, uploaded in (
+            (DocumentType.GST_CERTIFICATE, gst_file),
+            (DocumentType.PAN_DOCUMENT, pan_file),
+            (DocumentType.BANK_PROOF, bank_file),
+        ):
+            if uploaded is not None:
+                docs.append(_build_uploaded_doc(doc_type, uploaded.name, uploaded.getvalue()))
+            elif doc_type.value in preset_docs:
+                p = preset_docs[doc_type.value]
+                docs.append(_build_uploaded_doc(doc_type, p.name, p.read_bytes()))
+
+        run_id = uuid4()
+        submission_id = uuid4()
+        deps = WorkflowDependencies(
+            repo=repo,
+            policy=policy,
+            settings=settings,
+            llm_client=llm_client,
         )
-    except ValidationError as exc:
-        st.error(f"Invalid form input: {exc}")
-        return
+        compiled = build_workflow(deps)
+        initial_state: VendorOnboardingState = {
+            "run_id": run_id,
+            "submission_id": submission_id,
+            "correlation_id": str(run_id),
+            "input": submission_input,
+            "documents": docs,
+            "validation_issues": [],
+            "pdf_texts": {},
+            "extractions": [],
+            "check_results": [],
+            "screening_results": [],
+            "decision": None,
+            "vendor_id": None,
+            "notification_ids": [],
+            "warnings": [],
+            "technical_errors": [],
+            "started_at": datetime.now(UTC),
+            "completed_at": None,
+        }
 
-    docs: list[UploadedDocument] = []
-    for doc_type, uploaded in (
-        (DocumentType.GST_CERTIFICATE, gst_file),
-        (DocumentType.PAN_DOCUMENT, pan_file),
-        (DocumentType.BANK_PROOF, bank_file),
-    ):
-        if uploaded is not None:
-            docs.append(_build_uploaded_doc(doc_type, uploaded.name, uploaded.getvalue()))
-        elif doc_type.value in preset_docs:
-            p = preset_docs[doc_type.value]
-            docs.append(_build_uploaded_doc(doc_type, p.name, p.read_bytes()))
+        with st.status("Executing LangGraph onboarding workflow...", expanded=True) as status_box:
+            for update in compiled.stream(initial_state, stream_mode="updates"):
+                for node_name, node_payload in update.items():
+                    label = _STAGE_LABELS.get(node_name, node_name)
+                    st.write(f"✓ {label}")
+                    if isinstance(node_payload, dict) and node_name == "classify_and_extract_documents":
+                        for ext in node_payload.get("extractions", []):
+                            for warn in getattr(ext, "warnings", []):
+                                if warn.startswith("LLM_"):
+                                    st.warning(f"Extraction diagnostic: `{warn}`")
+            status_box.update(label="Workflow execution completed", state="complete", expanded=True)
 
-    run_id = uuid4()
-    submission_id = uuid4()
-    deps = WorkflowDependencies(
-        repo=repo,
-        policy=policy,
-        settings=settings,
-        llm_client=llm_client,
-    )
-    compiled = build_workflow(deps)
-    initial_state: VendorOnboardingState = {
-        "run_id": run_id,
-        "submission_id": submission_id,
-        "correlation_id": str(run_id),
-        "input": submission_input,
-        "documents": docs,
-        "validation_issues": [],
-        "pdf_texts": {},
-        "extractions": [],
-        "check_results": [],
-        "screening_results": [],
-        "decision": None,
-        "vendor_id": None,
-        "notification_ids": [],
-        "warnings": [],
-        "technical_errors": [],
-        "started_at": datetime.now(UTC),
-        "completed_at": None,
-    }
+        run_uuid = UUID(str(run_id))
+        run_row = repo.get_run(run_uuid)
+        decision_row = repo.get_decision(run_uuid)
+        decision_val = str(run_row.get("decision") or "PENDING") if run_row else "PENDING"
+        summary_val = str(run_row.get("decision_summary") or "") if run_row else ""
+        reason_codes = list(decision_row.get("reason_codes") or []) if decision_row else []
 
-    with st.status("Executing LangGraph onboarding workflow...", expanded=True) as status_box:
-        for update in compiled.stream(initial_state, stream_mode="updates"):
-            for node_name, node_payload in update.items():
-                label = _STAGE_LABELS.get(node_name, node_name)
-                st.write(f"✓ {label}")
-                if isinstance(node_payload, dict) and node_name == "classify_and_extract_documents":
-                    for ext in node_payload.get("extractions", []):
-                        for warn in getattr(ext, "warnings", []):
-                            if warn.startswith("LLM_"):
-                                st.warning(f"Extraction diagnostic: `{warn}`")
-        status_box.update(label="Workflow execution completed", state="complete", expanded=True)
+        st.session_state["selected_run_id"] = str(run_id)
+        st.session_state["last_run_summary"] = {
+            "run_id": str(run_id),
+            "legal_name": submission_input.legal_name,
+            "decision": decision_val,
+            "summary": summary_val,
+            "reason_codes": reason_codes,
+        }
 
-    st.session_state["selected_run_id"] = str(run_id)
-    run_row = repo.get_run(UUID(str(run_id)))
-    decision_val = str(run_row.get("decision") or "PENDING") if run_row else "PENDING"
-    summary_val = str(run_row.get("decision_summary") or "") if run_row else ""
+    last_run = st.session_state.get("last_run_summary")
+    if isinstance(last_run, dict) and last_run.get("run_id"):
+        render_decision_banner(
+            decision=str(last_run["decision"]),
+            title=f"Onboarding Result — {last_run['legal_name']}",
+            subtitle=f"Run ID: {last_run['run_id']}",
+            summary=str(last_run.get("summary") or "Workflow completed. Inspect the Verification Report for full evidence."),
+        )
+        if last_run.get("decision") == "PENDING" and "DUPLICATE_SCREEN" in (last_run.get("reason_codes") or []):
+            st.info(
+                "**Duplicate / Shared Account Detected:** This vendor GSTIN, PAN, or bank account was "
+                "already registered in an earlier run. Click **Open Verification Report →** to review, "
+                "or use **Reset Demo Data** in **Demo Controls** before re-running approval scenarios."
+            )
 
-    render_decision_banner(
-        decision=decision_val,
-        title=f"Onboarding Result — {submission_input.legal_name}",
-        subtitle=f"Run ID: {run_id}",
-        summary=summary_val or "Workflow completed. Inspect the Verification Report for full evidence.",
-    )
-
-    if st.button("Open Verification Report →", type="primary"):
-        st.session_state["nav_page"] = "Verification Report"
-        st.rerun()
+        st.button(
+            "Open Verification Report →",
+            key="btn_open_report_submit",
+            type="primary",
+            on_click=navigate_to,
+            args=("Verification Report", str(last_run["run_id"])),
+        )

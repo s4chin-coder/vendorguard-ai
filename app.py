@@ -75,17 +75,17 @@ def main() -> None:
         "Dashboard & History",
         "Vendor Inbox",
     ]
-    default_page = st.session_state.get("nav_page", "New Submission")
-    default_idx = pages.index(default_page) if default_page in pages else 0
+    if "nav_page" not in st.session_state or st.session_state["nav_page"] not in pages:
+        st.session_state["nav_page"] = "New Submission"
 
     with st.sidebar:
         st.markdown(
             """
-            <div style="padding:4px 0 10px 0;">
-                <div style="font-size:1.3rem;font-weight:800;color:#1E3A8A;letter-spacing:-0.01em;">
+            <div style="padding:8px 0 10px 0;">
+                <div style="font-size:1.3rem;font-weight:800;color:#1E3A8A;letter-spacing:-0.01em;line-height:1.3;">
                     🛡️ VendorGuard AI
                 </div>
-                <div style="font-size:0.82rem;color:#475569;margin-top:2px;">
+                <div style="font-size:0.82rem;color:#475569;margin-top:3px;">
                     Automated Vendor KYC &amp; Compliance Engine
                 </div>
             </div>
@@ -99,8 +99,7 @@ def main() -> None:
             unsafe_allow_html=True,
         )
         st.divider()
-        selected_page = st.radio("Navigation", options=pages, index=default_idx)
-        st.session_state["nav_page"] = selected_page
+        selected_page = st.radio("Navigation", options=pages, key="nav_page")
         st.divider()
         st.caption(
             "Internal format, cross-document consistency, and policy checks only. "
