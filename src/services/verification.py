@@ -93,6 +93,7 @@ def _check_doc_types(
             continue
 
         if ext.classified_type == "UNKNOWN" or ext.classification_confidence < min_conf:
+            diag = f" Warnings: {', '.join(ext.warnings)}." if ext.warnings else ""
             results.append(
                 CheckResult(
                     check_code="DOC_TYPE_MATCH",
@@ -101,6 +102,7 @@ def _check_doc_types(
                     message=(
                         f"Document in {expected_type.value} slot could not be confidently classified "
                         f"(classified={ext.classified_type}, confidence={ext.classification_confidence:.2f})."
+                        f"{diag}"
                     ),
                     document_id=doc.document_id,
                 )

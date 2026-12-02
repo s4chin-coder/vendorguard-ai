@@ -44,9 +44,23 @@ class Settings(BaseSettings):
     @field_validator("database_url")
     @classmethod
     def validate_database_url(cls, value: str) -> str:
-        if not value.startswith(("postgresql://", "postgres://")):
+        cleaned = value.strip()
+        if not cleaned.startswith(("postgresql://", "postgres://")):
             raise ValueError("DATABASE_URL must start with postgresql:// or postgres://")
-        return value
+        return cleaned
+
+    @field_validator("openrouter_base_url", "openrouter_model")
+    @classmethod
+    def strip_strings(cls, value: str) -> str:
+        return value.strip()
+
+    @field_validator("openrouter_api_key")
+    @classmethod
+    def strip_api_key(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None:
+            return None
+        cleaned = value.get_secret_value().strip()
+        return SecretStr(cleaned) if cleaned else None
 
     @field_validator("database_pool_max_size")
     @classmethod

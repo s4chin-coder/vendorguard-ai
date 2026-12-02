@@ -17,13 +17,19 @@ from src.ui.submit import render_submit_page
 
 
 def _sync_streamlit_secrets() -> None:
-    """Populate os.environ from Streamlit Cloud Secrets when .env is absent."""
-    if os.getenv("DATABASE_URL") or Path(".env").exists():
+    """Populate os.environ from Streamlit Cloud Secrets before settings are loaded."""
+    if Path(".env").exists():
         return
     try:
+        updated = False
         for key, value in st.secrets.items():
-            if isinstance(value, (str, int, float, bool)) and key not in os.environ:
-                os.environ[key] = str(value)
+            if isinstance(value, (str, int, float, bool)):
+                cleaned = str(value).strip()
+                if cleaned and os.environ.get(key) != cleaned:
+                    os.environ[key] = cleaned
+                    updated = True
+        if updated:
+            get_settings.cache_clear()
     except FileNotFoundError:
         pass
 

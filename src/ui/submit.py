@@ -126,9 +126,11 @@ def render_submit_page(
     if active_key and active_key in scenarios:
         defaults = scenarios[active_key]["input"]
         for slot, rel in scenarios[active_key]["documents"].items():
-            p = FIXTURES_DIR / rel
+            p = FIXTURES_DIR / rel.replace("\\", "/")
             if p.exists():
                 preset_docs[slot] = p
+            else:
+                st.warning(f"Fixture PDF not found for `{slot}`: `{p}`")
         st.caption(f"Loaded synthetic scenario: **{scenarios[active_key]['label']}**")
 
     with st.form("vendor_submission_form"):
@@ -263,9 +265,14 @@ def render_submit_page(
 
     with st.status("Executing LangGraph onboarding workflow...", expanded=True) as status_box:
         for update in compiled.stream(initial_state, stream_mode="updates"):
-            for node_name in update:
+            for node_name, node_payload in update.items():
                 label = _STAGE_LABELS.get(node_name, node_name)
                 st.write(f"Completed: **{label}**")
+                if isinstance(node_payload, dict) and node_name == "classify_and_extract_documents":
+                    for ext in node_payload.get("extractions", []):
+                        for warn in getattr(ext, "warnings", []):
+                            if warn.startswith("LLM_"):
+                                st.warning(f"Extraction diagnostic: `{warn}`")
         status_box.update(label="Workflow execution completed", state="complete", expanded=True)
 
     st.session_state["selected_run_id"] = str(run_id)

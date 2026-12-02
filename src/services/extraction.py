@@ -175,7 +175,9 @@ def extract_document_fields(
                 extra={"context": {"attempt": attempt, "error_code": last_error_code, "model": model}},
             )
         except APIError as exc:
-            last_error_code = f"LLM_ERROR_{type(exc).__name__}"
+            status_code = getattr(exc, "status_code", None)
+            suffix = f"_{status_code}" if status_code else ""
+            last_error_code = f"LLM_ERROR_{type(exc).__name__}{suffix}"
             logger.error(
                 "OpenRouter API error during extraction",
                 extra={"context": {"attempt": attempt, "error_code": last_error_code, "model": model}},
