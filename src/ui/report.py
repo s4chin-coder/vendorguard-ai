@@ -5,12 +5,46 @@ from uuid import UUID
 import streamlit as st
 
 from src.database.repository import VendorRepository
+from src.ui.styles import render_decision_banner
 from src.utils.logger import mask_gstin, mask_pan
+
+_DOC_CHECKS = {"DOC_TYPE_MATCH", "MANDATORY_EVIDENCE"}
+_SCREENING_CHECKS = {"BLOCKLIST_SCREEN", "DUPLICATE_SCREEN"}
+
+
+def _render_check_group(title: str, items: list[dict]) -> None:
+    st.markdown(f'<div class="vg-section-title">{title}</div>', unsafe_allow_html=True)
+    if not items:
+        st.caption("No checks recorded in this category.")
+        return
+
+    rows = [
+        {
+            "Check": c["check_code"],
+            "Status": c["status"],
+            "Severity": c["severity"],
+            "Submitted": c.get("submitted_value_masked") or "—",
+            "AI Extracted": c.get("extracted_value_masked") or "—",
+            "Similarity": f"{c['similarity_score']:.1f}%" if c.get("similarity_score") is not None else "—",
+            "Message": c["message"],
+        }
+        for c in items
+    ]
+    st.dataframe(rows, use_container_width=True, hide_index=True)
+
+    evidenced = [c for c in items if c.get("evidence_excerpt")]
+    if evidenced:
+        with st.expander(f"View Verbatim PDF Evidence ({len(evidenced)} items)", expanded=False):
+            for c in evidenced:
+                page = c.get("page_number") or "?"
+                st.markdown(
+                    f"- **{c['check_code']}** — Page {page}: `\"{c['evidence_excerpt']}\"`"
+                )
 
 
 def render_report_page(repo: VendorRepository) -> None:
     """Render detailed verification report and audit timeline from PostgreSQL."""
-    st.header("Verification Report & Audit Trail")
+    st.title("Verification Report & Audit Trail")
 
     runs = repo.list_runs(limit=50)
     if not runs:
@@ -40,29 +74,49 @@ def render_report_page(repo: VendorRepository) -> None:
     events = repo.get_run_events(run_uuid)
 
     if run_row:
-        c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Decision", run_row.get("decision") or run_row["status"])
-        c2.metric("Policy Version", run_row["policy_version"])
-        c3.metric("Model", run_row["llm_model"])
-        c4.metric("Masked GSTIN / PAN", f"{mask_gstin(run_row['gstin'])} / {mask_pan(run_row['pan'])}")
+        decision_val = str(run_row.get("decision") or run_row["status"])
+        started_str = run_row["started_at"].strftime("%Y-%m-%d %H:%M:%S UTC")
+        summary_text = (
+            decision_row["summary"]
+            if decision_row
+            else (run_row.get("decision_summary") or "Run in progress or incomplete.")
+        )
+        render_decision_banner(
+            decision=decision_val,
+            title=run_row["legal_name"],
+            subtitle=f"Run ID: {chosen_id} · Started: {started_str}",
+            summary=summary_text,
+        )
+
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Decision", decision_val)
+        m2.metric("Policy Version", f"v{run_row['policy_version']}")
+        m3.metric("Extraction Model", run_row["llm_model"])
+        m4.metric("Masked Tax IDs", f"{mask_gstin(run_row['gstin'])} / {mask_pan(run_row['pan'])}")
 
     if decision_row:
-        dec = decision_row["decision"]
-        if dec == "APPROVED":
-            st.success(decision_row["summary"])
-        elif dec == "REJECTED":
-            st.error(decision_row["summary"])
-        else:
-            st.warning(decision_row["summary"])
-
         reason_codes = decision_row.get("reason_codes") or []
         actions = decision_row.get("corrective_actions") or []
         if reason_codes:
-            st.write("**Reason Codes:**", ", ".join(f"`{code}`" for code in reason_codes))
+            st.write("**Reason Codes:**", " ".join(f"`{code}`" for code in reason_codes))
         if actions:
-            st.subheader("Required / Corrective Actions")
-            for action in actions:
-                st.write(f"- {action}")
+            with st.container(border=True):
+                st.markdown("**Required / Corrective Actions**")
+                for action in actions:
+                    st.write(f"- {action}")
+
+    st.divider()
+    st.subheader("Verification & Screening Breakdown")
+
+    doc_checks = [c for c in checks if c["check_code"] in _DOC_CHECKS]
+    screening_checks = [c for c in checks if c["check_code"] in _SCREENING_CHECKS]
+    cross_checks = [
+        c for c in checks if c["check_code"] not in _DOC_CHECKS and c["check_code"] not in _SCREENING_CHECKS
+    ]
+
+    _render_check_group("Document Classification & Mandatory Evidence", doc_checks)
+    _render_check_group("Cross-Document Consistency", cross_checks)
+    _render_check_group("Internal Blocklist & Duplicate Screening", screening_checks)
 
     col_int, col_ext = st.columns(2)
     with col_int:
@@ -77,36 +131,16 @@ def render_report_page(repo: VendorRepository) -> None:
             "no bank penny-drop, and no external sanctions screening."
         )
 
-    st.subheader("Verification & Screening Checks")
-    if checks:
-        table_rows = [
-            {
-                "Check": c["check_code"],
-                "Status": c["status"],
-                "Severity": c["severity"],
-                "Submitted (Masked)": c.get("submitted_value_masked") or "—",
-                "Extracted (Masked)": c.get("extracted_value_masked") or "—",
-                "Score": f"{c['similarity_score']:.1f}%" if c.get("similarity_score") is not None else "—",
-                "Page": c.get("page_number") or "—",
-                "Evidence Excerpt": c.get("evidence_excerpt") or "—",
-                "Message": c["message"],
-            }
-            for c in checks
-        ]
-        st.dataframe(table_rows, use_container_width=True, hide_index=True)
-    else:
-        st.write("No check results recorded for this run.")
-
-    st.subheader("Persisted Workflow Audit Events")
+    st.subheader("Workflow Audit Trail")
     if events:
         event_rows = [
             {
                 "Seq": e["sequence_no"],
-                "Event": e["event_type"],
+                "Timestamp (UTC)": e["created_at"].strftime("%Y-%m-%d %H:%M:%S"),
                 "Stage": e["stage"],
+                "Event": e["event_type"],
                 "Status": e["status"],
-                "Timestamp": e["created_at"].strftime("%Y-%m-%d %H:%M:%S UTC"),
-                "Payload": str(e.get("safe_payload") or {}),
+                "Details": str(e.get("safe_payload") or {}),
             }
             for e in events
         ]

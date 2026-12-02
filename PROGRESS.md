@@ -57,7 +57,8 @@
   - Completed `README.md` with architecture, local/cloud setup, workflow, decision rules, truthful verification boundaries, limitations, and 5-minute demo script.
   - Ran final `ruff check` (0 errors) and `pytest` (**39 passed, 0 skipped** including live OpenRouter smoke test with `google/gemini-2.5-flash-lite`).
   - Verified all 6 demo scenarios end-to-end against live OpenRouter + PyMuPDF + PostgreSQL; fixed `session_state` widget key binding and added safe **Reset Demo Data** buttons in the UI.
-  - Manual user actions remaining: record the mandatory 5-minute demo video and (optionally) deploy to Streamlit Community Cloud.
+  - Upgraded Streamlit UI to an enterprise fintech/compliance theme (`.streamlit/config.toml`, `src/ui/styles.py`, `src/ui/inbox.py`, 4-section submission form, grouped Verification Report with verbatim PDF evidence, KPI Dashboard with search/filters, and structured Inbox cards).
+  - Manual user actions remaining: record the mandatory 5-minute demo video and verify the live Streamlit Community Cloud URL.
 
 ---
 

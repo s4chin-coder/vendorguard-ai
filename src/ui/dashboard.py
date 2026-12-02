@@ -1,4 +1,4 @@
-"""Dashboard, persistent run history, and vendor notification inbox pages."""
+"""Dashboard and persistent run history page."""
 
 import streamlit as st
 
@@ -7,12 +7,18 @@ from src.utils.logger import mask_gstin, mask_pan
 
 
 def render_dashboard_page(repo: VendorRepository) -> None:
-    """Render decision metrics and persistent run history."""
+    """Render KPI metrics, filters, and persistent run history."""
     col_title, col_reset = st.columns([4, 1])
     with col_title:
-        st.header("Onboarding Dashboard & Run History")
+        st.title("Onboarding Dashboard & Run History")
+        st.caption("Real-time audit metrics reconstructed directly from PostgreSQL.")
     with col_reset:
-        if st.button("Reset Demo Data", help="Clears all runs and registered test vendors; keeps blocklist."):
+        st.write("")
+        if st.button(
+            "Reset Demo Data",
+            help="Clears all runs and registered test vendors; keeps blocklist.",
+            use_container_width=True,
+        ):
             repo.clear_demo_history()
             st.session_state.pop("selected_run_id", None)
             st.rerun()
@@ -22,35 +28,53 @@ def render_dashboard_page(repo: VendorRepository) -> None:
     approved = sum(1 for r in runs if r.get("decision") == "APPROVED")
     pending = sum(1 for r in runs if r.get("decision") == "PENDING")
     rejected = sum(1 for r in runs if r.get("decision") == "REJECTED")
+    approval_rate = (approved / total * 100.0) if total > 0 else 0.0
 
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Total Runs", total)
+    m1, m2, m3, m4, m5 = st.columns(5)
+    m1.metric("Total Submissions", total)
     m2.metric("Approved", approved)
-    m3.metric("Pending", pending)
+    m3.metric("Pending Review", pending)
     m4.metric("Rejected", rejected)
+    m5.metric("Approval Rate", f"{approval_rate:.1f}%")
 
     if not runs:
-        st.info("No runs found in PostgreSQL yet.")
+        st.info("No runs found in PostgreSQL yet. Submit a vendor on the New Submission page.")
         return
 
-    decision_filter = st.multiselect(
-        "Filter by Decision",
-        options=["APPROVED", "PENDING", "REJECTED"],
-        default=["APPROVED", "PENDING", "REJECTED"],
-    )
+    st.divider()
+    f1, f2 = st.columns([2, 2])
+    with f1:
+        search_query = st.text_input(
+            "Search by Vendor Name or Run ID",
+            placeholder="e.g. Acme or 879b6817",
+        ).strip().lower()
+    with f2:
+        decision_filter = st.multiselect(
+            "Filter by Decision",
+            options=["APPROVED", "PENDING", "REJECTED"],
+            default=["APPROVED", "PENDING", "REJECTED"],
+        )
+
     filtered = [
-        r for r in runs if (r.get("decision") in decision_filter or r.get("decision") is None)
+        r
+        for r in runs
+        if (r.get("decision") in decision_filter or r.get("decision") is None)
+        and (
+            not search_query
+            or search_query in r["legal_name"].lower()
+            or search_query in str(r["id"]).lower()
+        )
     ]
 
     rows = [
         {
             "Run ID": str(r["id"])[:8],
-            "Legal Name": r["legal_name"],
+            "Vendor Name": r["legal_name"],
             "GSTIN (Masked)": mask_gstin(r["gstin"]),
             "PAN (Masked)": mask_pan(r["pan"]),
-            "Status": r["status"],
+            "Workflow": r["status"],
             "Decision": r.get("decision") or "—",
-            "Started At": r["started_at"].strftime("%Y-%m-%d %H:%M:%S UTC"),
+            "Started (UTC)": r["started_at"].strftime("%Y-%m-%d %H:%M:%S"),
             "Summary": r.get("decision_summary") or "—",
         }
         for r in filtered
@@ -58,38 +82,24 @@ def render_dashboard_page(repo: VendorRepository) -> None:
     st.dataframe(rows, use_container_width=True, hide_index=True)
 
     if filtered:
-        selected_for_view = st.selectbox(
-            "Inspect Run in Verification Report",
-            options=[str(r["id"]) for r in filtered],
-            format_func=lambda rid: next(
-                (f"{r['legal_name']} ({rid[:8]})" for r in filtered if str(r["id"]) == rid),
-                rid,
-            ),
-        )
-        if st.button("Open Selected Run Report"):
-            st.session_state["selected_run_id"] = selected_for_view
-            st.session_state["nav_page"] = "Verification Report"
-            st.rerun()
-
-
-def render_inbox_page(repo: VendorRepository) -> None:
-    """Render persisted vendor-facing in-app notification inbox."""
-    st.header("Vendor Notification Inbox (In-App Channel)")
-    st.caption("All notifications are derived deterministically from persisted decisions.")
-
-    notifications = repo.get_inbox_notifications(limit=50)
-    if not notifications:
-        st.info("No notifications delivered yet.")
-        return
-
-    for item in notifications:
-        decision = item.get("decision") or "INFO"
-        badge = "✅" if decision == "APPROVED" else ("⛔" if decision == "REJECTED" else "⏳")
-        title = f"{badge} {item['subject']} — {item['status']}"
-        with st.expander(title, expanded=False):
-            st.write(
-                f"**Recipient:** `{item['recipient_masked']}` | "
-                f"**Run ID:** `{str(item['run_id'])[:8]}` | "
-                f"**Sent:** {item['created_at'].strftime('%Y-%m-%d %H:%M:%S UTC')}"
+        c_sel, c_btn = st.columns([3, 1])
+        with c_sel:
+            selected_for_view = st.selectbox(
+                "Inspect Run in Verification Report",
+                options=[str(r["id"]) for r in filtered],
+                format_func=lambda rid: next(
+                    (
+                        f"{r['legal_name']} — {r.get('decision') or r['status']} ({rid[:8]})"
+                        for r in filtered
+                        if str(r["id"]) == rid
+                    ),
+                    rid,
+                ),
             )
-            st.text(item["body"])
+        with c_btn:
+            st.write("")
+            st.write("")
+            if st.button("Open Report →", type="primary", use_container_width=True):
+                st.session_state["selected_run_id"] = selected_for_view
+                st.session_state["nav_page"] = "Verification Report"
+                st.rerun()

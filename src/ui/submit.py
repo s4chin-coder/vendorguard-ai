@@ -15,6 +15,7 @@ from src.models.schemas import DocumentType, UploadedDocument, VendorSubmissionI
 from src.models.state import VendorOnboardingState
 from src.services.extraction import create_openrouter_client
 from src.settings import PolicyConfig, Settings
+from src.ui.styles import render_decision_banner
 from src.workflow.graph import build_workflow
 from src.workflow.nodes import WorkflowDependencies
 
@@ -84,41 +85,42 @@ def render_submit_page(
     settings: Settings,
 ) -> None:
     """Render vendor onboarding submission form and live workflow execution."""
-    st.header("New Vendor Onboarding Submission")
-    st.info(
-        "**Scope & Verification Boundary (India — `IN`):** Checks validate format, internal "
-        "cross-document consistency, and synthetic internal blocklists only. No government GST/PAN "
-        "API, bank penny-drop, or external sanctions screening is performed."
+    st.title("New Vendor Onboarding")
+    st.caption(
+        "Submit Indian vendor KYC details and machine-readable PDFs for deterministic "
+        "compliance verification."
     )
 
     llm_client = _get_llm_client(settings)
     if llm_client is None:
         st.warning(
-            "OpenRouter API key is not configured in `.env`. Submissions will still execute "
-            "end-to-end, and document extraction checks will safely route to `PENDING`."
+            "OpenRouter API key is not configured. Submissions will still execute end-to-end, "
+            "and document extraction checks will safely route to `PENDING`."
         )
 
     scenarios = _load_demo_scenarios()
     preset_docs: dict[str, Path] = {}
 
     if scenarios:
-        with st.expander("Demo Scenario Loader (Synthetic Fixtures)", expanded=False):
+        col_demo, col_admin = st.columns([3, 2])
+        with col_demo, st.expander("Demo Scenario Loader (Synthetic Fixtures)", expanded=False):
             options = ["(Manual Entry)"] + list(scenarios.keys())
             selected = st.selectbox(
-                "Load a synthetic scenario",
+                "Select a synthetic scenario",
                 options=options,
                 format_func=lambda k: scenarios[k]["label"] if k in scenarios else k,
             )
-            col_apply, col_reset = st.columns(2)
-            with col_apply:
-                if selected != "(Manual Entry)" and st.button("Apply Scenario to Form"):
-                    st.session_state["demo_scenario"] = selected
-                    st.rerun()
-            with col_reset:
-                if st.button("Reset Demo Data", help="Clears past runs and registered test vendors; keeps blocklist."):
-                    repo.clear_demo_history()
-                    st.session_state.pop("selected_run_id", None)
-                    st.success("Demo runs and registered vendors cleared (blocklist preserved).")
+            if selected != "(Manual Entry)" and st.button(
+                "Apply Scenario to Form", use_container_width=True
+            ):
+                st.session_state["demo_scenario"] = selected
+                st.rerun()
+        with col_admin, st.expander("Demo Controls", expanded=False):
+            st.caption("Clear prior runs and registered test vendors (keeps blocklist).")
+            if st.button("Reset Demo Data", use_container_width=True):
+                repo.clear_demo_history()
+                st.session_state.pop("selected_run_id", None)
+                st.success("Demo history cleared.")
 
     active_key = st.session_state.get("demo_scenario")
     field_prefix = active_key or "manual"
@@ -131,75 +133,104 @@ def render_submit_page(
                 preset_docs[slot] = p
             else:
                 st.warning(f"Fixture PDF not found for `{slot}`: `{p}`")
-        st.caption(f"Loaded synthetic scenario: **{scenarios[active_key]['label']}**")
+        st.info(f"Active Scenario Loaded: **{scenarios[active_key]['label']}**")
 
     with st.form("vendor_submission_form"):
-        col1, col2 = st.columns(2)
-        with col1:
+        st.markdown('<div class="vg-section-title">1. Vendor Identity</div>', unsafe_allow_html=True)
+        st.caption("Primary legal entity name and authorized point of contact.")
+        c1, c2 = st.columns(2)
+        with c1:
             legal_name = st.text_input(
                 "Legal Name *",
                 value=defaults.get("legal_name", ""),
                 key=f"legal_name_{field_prefix}",
-            )
-            contact_name = st.text_input(
-                "Contact Name *",
-                value=defaults.get("contact_name", ""),
-                key=f"contact_name_{field_prefix}",
             )
             contact_email = st.text_input(
                 "Contact Email *",
                 value=defaults.get("contact_email", ""),
                 key=f"contact_email_{field_prefix}",
             )
+        with c2:
+            contact_name = st.text_input(
+                "Contact Name *",
+                value=defaults.get("contact_name", ""),
+                key=f"contact_name_{field_prefix}",
+            )
             contact_phone = st.text_input(
-                "Contact Phone *",
+                "Contact Phone (India) *",
                 value=defaults.get("contact_phone", ""),
                 key=f"contact_phone_{field_prefix}",
             )
-        with col2:
+
+        st.divider()
+        st.markdown(
+            '<div class="vg-section-title">2. Tax & Regulatory Identifiers</div>',
+            unsafe_allow_html=True,
+        )
+        st.caption("15-character GSTIN and 10-character PAN (cross-checked for structural linkage).")
+        t1, t2 = st.columns(2)
+        with t1:
             gstin = st.text_input(
                 "GSTIN (15 chars) *",
                 value=defaults.get("gstin", ""),
                 key=f"gstin_{field_prefix}",
             )
+        with t2:
             pan = st.text_input(
                 "PAN (10 chars) *",
                 value=defaults.get("pan", ""),
                 key=f"pan_{field_prefix}",
             )
+
+        st.divider()
+        st.markdown('<div class="vg-section-title">3. Banking Details</div>', unsafe_allow_html=True)
+        st.caption("Account numbers are fingerprinted (SHA-256) and masked in all reports and logs.")
+        b1, b2, b3 = st.columns(3)
+        with b1:
             bank_holder = st.text_input(
-                "Bank Account Holder Name *",
+                "Account Holder Name *",
                 value=defaults.get("bank_account_holder_name", ""),
                 key=f"bank_holder_{field_prefix}",
             )
+        with b2:
             bank_acct = st.text_input(
-                "Bank Account Number *",
+                "Account Number *",
                 value=defaults.get("bank_account_number", ""),
                 type="password",
                 key=f"bank_acct_{field_prefix}",
             )
+        with b3:
             ifsc = st.text_input(
                 "IFSC Code *",
                 value=defaults.get("ifsc", ""),
                 key=f"ifsc_{field_prefix}",
             )
 
-        st.subheader("Supporting PDF Documents (Machine-Readable)")
-        up_col1, up_col2, up_col3 = st.columns(3)
-        with up_col1:
-            gst_file = st.file_uploader("GST Certificate (PDF)", type=["pdf"], key="up_gst")
+        st.divider()
+        st.markdown(
+            '<div class="vg-section-title">4. Mandatory Supporting Documents (PDF)</div>',
+            unsafe_allow_html=True,
+        )
+        st.caption("Machine-readable PDFs only (max 5 MB, 20 pages each).")
+        up1, up2, up3 = st.columns(3)
+        with up1:
+            gst_file = st.file_uploader("GST Certificate", type=["pdf"], key="up_gst")
             if gst_file is None and "GST_CERTIFICATE" in preset_docs:
                 st.caption(f"Preset: `{preset_docs['GST_CERTIFICATE'].name}`")
-        with up_col2:
-            pan_file = st.file_uploader("PAN Document (PDF)", type=["pdf"], key="up_pan")
+        with up2:
+            pan_file = st.file_uploader("PAN Document", type=["pdf"], key="up_pan")
             if pan_file is None and "PAN_DOCUMENT" in preset_docs:
                 st.caption(f"Preset: `{preset_docs['PAN_DOCUMENT'].name}`")
-        with up_col3:
-            bank_file = st.file_uploader("Bank Ownership Proof (PDF)", type=["pdf"], key="up_bank")
+        with up3:
+            bank_file = st.file_uploader("Bank Ownership Proof", type=["pdf"], key="up_bank")
             if bank_file is None and "BANK_PROOF" in preset_docs:
                 st.caption(f"Preset: `{preset_docs['BANK_PROOF'].name}`")
 
-        submitted = st.form_submit_button("Run Onboarding Verification", type="primary")
+        submitted = st.form_submit_button(
+            "Run Onboarding Verification",
+            type="primary",
+            use_container_width=True,
+        )
 
     if not submitted:
         return
@@ -222,12 +253,11 @@ def render_submit_page(
         return
 
     docs: list[UploadedDocument] = []
-    slot_uploads = [
+    for doc_type, uploaded in (
         (DocumentType.GST_CERTIFICATE, gst_file),
         (DocumentType.PAN_DOCUMENT, pan_file),
         (DocumentType.BANK_PROOF, bank_file),
-    ]
-    for doc_type, uploaded in slot_uploads:
+    ):
         if uploaded is not None:
             docs.append(_build_uploaded_doc(doc_type, uploaded.name, uploaded.getvalue()))
         elif doc_type.value in preset_docs:
@@ -267,7 +297,7 @@ def render_submit_page(
         for update in compiled.stream(initial_state, stream_mode="updates"):
             for node_name, node_payload in update.items():
                 label = _STAGE_LABELS.get(node_name, node_name)
-                st.write(f"Completed: **{label}**")
+                st.write(f"✓ {label}")
                 if isinstance(node_payload, dict) and node_name == "classify_and_extract_documents":
                     for ext in node_payload.get("extractions", []):
                         for warn in getattr(ext, "warnings", []):
@@ -277,12 +307,16 @@ def render_submit_page(
 
     st.session_state["selected_run_id"] = str(run_id)
     run_row = repo.get_run(UUID(str(run_id)))
-    decision_val = run_row.get("decision") if run_row else "UNKNOWN"
-    if decision_val == "APPROVED":
-        st.success(f"Decision: **APPROVED** (Run ID: `{run_id}`)")
-    elif decision_val == "REJECTED":
-        st.error(f"Decision: **REJECTED** (Run ID: `{run_id}`)")
-    else:
-        st.warning(f"Decision: **{decision_val}** (Run ID: `{run_id}`)")
+    decision_val = str(run_row.get("decision") or "PENDING") if run_row else "PENDING"
+    summary_val = str(run_row.get("decision_summary") or "") if run_row else ""
 
-    st.caption("Open **Verification Report** in the sidebar to inspect evidence, checks, and actions.")
+    render_decision_banner(
+        decision=decision_val,
+        title=f"Onboarding Result — {submission_input.legal_name}",
+        subtitle=f"Run ID: {run_id}",
+        summary=summary_val or "Workflow completed. Inspect the Verification Report for full evidence.",
+    )
+
+    if st.button("Open Verification Report →", type="primary"):
+        st.session_state["nav_page"] = "Verification Report"
+        st.rerun()

@@ -11,8 +11,10 @@ from pydantic import ValidationError
 from src.database.connection import apply_schema, create_pool
 from src.database.repository import VendorRepository
 from src.settings import PolicyConfig, Settings, get_settings, load_blocklist, load_policy
-from src.ui.dashboard import render_dashboard_page, render_inbox_page
+from src.ui.dashboard import render_dashboard_page
+from src.ui.inbox import render_inbox_page
 from src.ui.report import render_report_page
+from src.ui.styles import inject_global_css, status_badge
 from src.ui.submit import render_submit_page
 
 
@@ -52,10 +54,11 @@ def _get_runtime_resources() -> tuple[Settings, PolicyConfig, ConnectionPool]:
 
 def main() -> None:
     st.set_page_config(
-        page_title="VendorGuard AI — Vendor Onboarding",
+        page_title="VendorGuard AI — Vendor KYC & Compliance",
         page_icon="🛡️",
         layout="wide",
     )
+    inject_global_css()
 
     try:
         settings, policy, pool = _get_runtime_resources()
@@ -76,13 +79,32 @@ def main() -> None:
     default_idx = pages.index(default_page) if default_page in pages else 0
 
     with st.sidebar:
-        st.title("🛡️ VendorGuard AI")
-        st.caption(f"Policy v{policy.policy_version} | Scope: {policy.country_scope}")
+        st.markdown(
+            """
+            <div style="padding:4px 0 10px 0;">
+                <div style="font-size:1.3rem;font-weight:800;color:#1E3A8A;letter-spacing:-0.01em;">
+                    🛡️ VendorGuard AI
+                </div>
+                <div style="font-size:0.82rem;color:#475569;margin-top:2px;">
+                    Automated Vendor KYC &amp; Compliance Engine
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        env_label = "PRODUCTION" if settings.app_env == "production" else settings.app_env.upper()
+        st.markdown(
+            f"{status_badge(env_label)} &nbsp; "
+            f"<span style='font-size:0.8rem;color:#64748B;'>Policy v{policy.policy_version} · Scope {policy.country_scope}</span>",
+            unsafe_allow_html=True,
+        )
+        st.divider()
         selected_page = st.radio("Navigation", options=pages, index=default_idx)
         st.session_state["nav_page"] = selected_page
         st.divider()
         st.caption(
-            "Internal consistency & policy checks only. No external government/bank APIs."
+            "Internal format, cross-document consistency, and policy checks only. "
+            "No government GST/PAN API, bank penny-drop, or external sanctions screening."
         )
 
     if selected_page == "New Submission":
