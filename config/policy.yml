@@ -1,0 +1,29 @@
+policy_version: "1.0.0"
+country_scope: "IN"
+
+thresholds:
+  doc_classification_confidence: 0.80
+  extraction_confidence: 0.80
+  legal_name_fuzzy_pass: 92.0
+  legal_name_fuzzy_review: 85.0
+  bank_holder_fuzzy_pass: 92.0
+  blocklist_name_review: 90.0
+
+limits:
+  max_pdf_mb: 5
+  max_pdf_pages: 20
+  max_pdf_chars: 40000
+  account_min_digits: 9
+  account_max_digits: 18
+
+mandatory_checks:
+  - DOC_TYPE_MATCH
+  - PAN_DOC_MATCH
+  - GST_DOC_MATCH
+  - LEGAL_NAME_MATCH
+  - BANK_HOLDER_MATCH
+  - ACCOUNT_DOC_MATCH
+  - IFSC_DOC_MATCH
+  - MANDATORY_EVIDENCE
+  - BLOCKLIST_SCREEN
+  - DUPLICATE_SCREEN

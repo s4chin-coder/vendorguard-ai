@@ -1,0 +1,20 @@
+# Synthetic verified internal blocklist for VendorGuard AI demo/testing.
+# Never use real people, tax identifiers, or companies.
+entries:
+  - match_type: "PAN"
+    match_value: "ZZZZZ9999Z"
+    reason_code: "BLOCKLIST_IDENTIFIER_MATCH"
+    reason: "Synthetic test entity flagged for prior payment fraud."
+    active: true
+
+  - match_type: "GSTIN"
+    match_value: "27ZZZZZ9999Z1Z5"
+    reason_code: "BLOCKLIST_IDENTIFIER_MATCH"
+    reason: "Synthetic test GSTIN flagged on internal compliance blocklist."
+    active: true
+
+  - match_type: "LEGAL_NAME"
+    match_value: "BLACKLISTED TRADERS PRIVATE LIMITED"
+    reason_code: "BLOCKLIST_NAME_REVIEW"
+    reason: "Synthetic test company name requiring manual compliance review."
+    active: true

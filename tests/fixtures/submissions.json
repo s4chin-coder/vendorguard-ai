@@ -1,0 +1,122 @@
+{
+  "happy_path": {
+    "label": "Happy Path (APPROVED)",
+    "input": {
+      "country": "IN",
+      "legal_name": "Acme Tech Private Limited",
+      "contact_name": "Asha Rao",
+      "contact_email": "asha@acmetech.example",
+      "contact_phone": "+91 9876543210",
+      "gstin": "27ABCDE1234F1Z5",
+      "pan": "ABCDE1234F",
+      "bank_account_holder_name": "Acme Tech Private Limited",
+      "bank_account_number": "123456789012",
+      "ifsc": "HDFC0001234"
+    },
+    "documents": {
+      "GST_CERTIFICATE": "documents/happy_gst.pdf",
+      "PAN_DOCUMENT": "documents/happy_pan.pdf",
+      "BANK_PROOF": "documents/happy_bank.pdf"
+    }
+  },
+  "abbreviation_match": {
+    "label": "Legitimate Abbreviation (APPROVED)",
+    "input": {
+      "country": "IN",
+      "legal_name": "Bharat Logistics Pvt. Ltd.",
+      "contact_name": "Rohan Mehta",
+      "contact_email": "rohan@bharatlog.example",
+      "contact_phone": "9811122233",
+      "gstin": "29KLMNO5678P1Z2",
+      "pan": "KLMNO5678P",
+      "bank_account_holder_name": "Bharat Logistics Pvt. Ltd.",
+      "bank_account_number": "998877665544",
+      "ifsc": "ICIC0004321"
+    },
+    "documents": {
+      "GST_CERTIFICATE": "documents/abbrev_gst.pdf",
+      "PAN_DOCUMENT": "documents/abbrev_pan.pdf",
+      "BANK_PROOF": "documents/abbrev_bank.pdf"
+    }
+  },
+  "wrong_document": {
+    "label": "Wrong Document in PAN Slot (PENDING)",
+    "input": {
+      "country": "IN",
+      "legal_name": "Acme Tech Private Limited",
+      "contact_name": "Asha Rao",
+      "contact_email": "asha@acmetech.example",
+      "contact_phone": "9876543210",
+      "gstin": "27ABCDE1234F1Z5",
+      "pan": "ABCDE1234F",
+      "bank_account_holder_name": "Acme Tech Private Limited",
+      "bank_account_number": "123456789012",
+      "ifsc": "HDFC0001234"
+    },
+    "documents": {
+      "GST_CERTIFICATE": "documents/happy_gst.pdf",
+      "PAN_DOCUMENT": "documents/happy_bank.pdf",
+      "BANK_PROOF": "documents/happy_bank.pdf"
+    }
+  },
+  "bank_mismatch": {
+    "label": "Bank Ownership Mismatch (PENDING)",
+    "input": {
+      "country": "IN",
+      "legal_name": "Acme Tech Private Limited",
+      "contact_name": "Asha Rao",
+      "contact_email": "asha@acmetech.example",
+      "contact_phone": "9876543210",
+      "gstin": "27ABCDE1234F1Z5",
+      "pan": "ABCDE1234F",
+      "bank_account_holder_name": "Acme Tech Private Limited",
+      "bank_account_number": "123456789012",
+      "ifsc": "HDFC0001234"
+    },
+    "documents": {
+      "GST_CERTIFICATE": "documents/happy_gst.pdf",
+      "PAN_DOCUMENT": "documents/happy_pan.pdf",
+      "BANK_PROOF": "documents/mismatch_bank.pdf"
+    }
+  },
+  "blocklist_hit": {
+    "label": "Verified Internal Blocklist (REJECTED)",
+    "input": {
+      "country": "IN",
+      "legal_name": "Zenith Shell Traders Private Limited",
+      "contact_name": "Vikram Sen",
+      "contact_email": "vikram@zenith.example",
+      "contact_phone": "9822233344",
+      "gstin": "27ZZZZZ9999Z1Z5",
+      "pan": "ZZZZZ9999Z",
+      "bank_account_holder_name": "Zenith Shell Traders Private Limited",
+      "bank_account_number": "554433221100",
+      "ifsc": "SBIN0005678"
+    },
+    "documents": {
+      "GST_CERTIFICATE": "documents/blocklist_gst.pdf",
+      "PAN_DOCUMENT": "documents/blocklist_pan.pdf",
+      "BANK_PROOF": "documents/blocklist_bank.pdf"
+    }
+  },
+  "unreadable_pdf": {
+    "label": "Unreadable / Scanned PDF (PENDING)",
+    "input": {
+      "country": "IN",
+      "legal_name": "Acme Tech Private Limited",
+      "contact_name": "Asha Rao",
+      "contact_email": "asha@acmetech.example",
+      "contact_phone": "9876543210",
+      "gstin": "27ABCDE1234F1Z5",
+      "pan": "ABCDE1234F",
+      "bank_account_holder_name": "Acme Tech Private Limited",
+      "bank_account_number": "123456789012",
+      "ifsc": "HDFC0001234"
+    },
+    "documents": {
+      "GST_CERTIFICATE": "documents/happy_gst.pdf",
+      "PAN_DOCUMENT": "documents/unreadable_blank.pdf",
+      "BANK_PROOF": "documents/happy_bank.pdf"
+    }
+  }
+}
